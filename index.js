@@ -37,7 +37,7 @@ const userSessions = new Map();
 function getSession(userKey) {
     if (!userSessions.has(userKey)) {
         userSessions.set(userKey, {
-            stage: 'IDLE', // IDLE | NOTES_DETAILS | MATHS_CHAPTER | CUSTOM_REQ
+            stage: 'IDLE',
             draft: {},
             humanActiveUntil: 0,
             manualPaused: false,
@@ -105,7 +105,6 @@ function quickFormulasText() {
     );
 }
 
-// Local safe calculator (zero external API)
 function tryCalculate(rawText) {
     let expr = rawText.trim();
     const hasPrefix = /^(calc|calculate|math|solve)\b/i.test(expr);
@@ -456,39 +455,58 @@ let botStatusText = 'Starting...';
 
 const PORT = process.env.PORT || 3000;
 http.createServer(async (req, res) => {
-    if (req.url === '/qr') {
+    const reqPath = (req.url || '/').split('?')[0];
+
+    if (reqPath === '/qr') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         if (botStatusText === 'READY') {
             res.end(`
-                <html><body style="font-family:Arial;text-align:center;padding:40px;background:#111;color:#fff;">
+                <!DOCTYPE html>
+                <html><head><meta charset="utf-8"><title>${BOT_NAME} QR</title></head>
+                <body style="font-family:Arial,sans-serif;text-align:center;padding:40px;background:#111;color:#fff;">
                 <h2>✅ ${BOT_NAME} is LIVE & Connected!</h2>
                 <p>WhatsApp session active hai.</p>
                 </body></html>
             `);
             return;
         }
-        if (!latestQrString) {
+        if (!latestQrString || typeof latestQrString !== 'string' || latestQrString.length < 20) {
             res.end(`
-                <html><head><meta http-equiv="refresh" content="4"></head>
-                <body style="font-family:Arial;text-align:center;padding:40px;background:#111;color:#fff;">
-                <h2>⏳ Status: ${botStatusText}</h2>
-                <p>4 second mein page refresh hoga...</p>
+                <!DOCTYPE html>
+                <html><head><meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>${BOT_NAME} QR</title></head>
+                <body style="font-family:Arial,sans-serif;text-align:center;padding:40px;background:#111;color:#fff;">
+                <h2>⏳ QR generate ho raha hai...</h2>
+                <p>Current Status: <b>${botStatusText}</b></p>
+                <p>3 second mein automatic refresh hoga.</p>
+                <button onclick="location.reload()" style="padding:10px 18px;font-size:15px;cursor:pointer;">Refresh Now</button>
                 </body></html>
             `);
             return;
         }
         try {
-            const qrDataUrl = await QRCode.toDataURL(latestQrString, { width: 320, margin: 2 });
+            const qrSvg = await QRCode.toString(latestQrString, {
+                type: 'svg',
+                errorCorrectionLevel: 'M',
+                margin: 2,
+                width: 300
+            });
             res.end(`
-                <html><head><meta http-equiv="refresh" content="20"></head>
-                <body style="font-family:Arial;text-align:center;padding:30px;background:#111;color:#fff;">
+                <!DOCTYPE html>
+                <html><head><meta charset="utf-8"><title>${BOT_NAME} QR</title></head>
+                <body style="font-family:Arial,sans-serif;text-align:center;padding:24px;background:#111;color:#fff;">
                 <h2>📱 Scan QR for ${BOT_NAME}</h2>
+                <p>WhatsApp &gt; Linked devices &gt; Link a device se scan karo</p>
                 <p>Status: <b>${botStatusText}</b></p>
-                <img src="${qrDataUrl}" style="background:#fff;padding:12px;border-radius:12px;" />
+                <div style="display:inline-block;background:#fff;padding:14px;border-radius:12px;max-width:330px;">
+                    ${qrSvg}
+                </div>
+                <div style="margin-top:16px;">
+                    <button onclick="location.reload()" style="padding:10px 18px;font-size:15px;cursor:pointer;">Refresh QR</button>
+                </div>
                 </body></html>
             `);
         } catch (e) {
-            res.end(`<pre>QR render error: ${e.message}</pre>`);
+            res.end(`<pre>QR SVG error: ${e.message}</pre>`);
         }
         return;
     }
